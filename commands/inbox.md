@@ -1,0 +1,5 @@
+---
+description: Check this session's intercom inbox
+---
+
+Call intercom_inbox and relay any messages to the user (sender, time, text). If a message clearly expects a reply and it concerns this project and you know the answer, reply yourself via intercom_reply; otherwise ask the user what to answer.

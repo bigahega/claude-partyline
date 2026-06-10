@@ -1,0 +1,6 @@
+{
+  "name": "intercom",
+  "description": "Lets active local Claude Code sessions talk to each other: opt-in join, direct messages, broadcasts, and blocking ask-and-wait requests.",
+  "version": "0.1.0",
+  "author": { "name": "Berkin Guler", "email": "berkin@pixery.ai" }
+}

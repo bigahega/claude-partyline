@@ -1,0 +1,16 @@
+{
+  "name": "claude-intercom",
+  "version": "0.1.0",
+  "description": "Claude Code plugin: a local message bus so active Claude Code sessions can talk to each other",
+  "type": "module",
+  "private": true,
+  "bin": { "claude-intercom": "src/cli.js" },
+  "scripts": {
+    "build": "bun build src/server.js --target=node --outfile=dist/server.mjs",
+    "test": "npm run build && node --test 'test/*.test.mjs'"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^4.4.3"
+  }
+}

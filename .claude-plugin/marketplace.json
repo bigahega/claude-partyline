@@ -1,0 +1,11 @@
+{
+  "name": "claude-intercom",
+  "owner": { "name": "Berkin Guler", "email": "berkin@pixery.ai" },
+  "plugins": [
+    {
+      "name": "intercom",
+      "source": "./",
+      "description": "Local message bus between active Claude Code sessions"
+    }
+  ]
+}
