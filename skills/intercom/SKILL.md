@@ -22,11 +22,12 @@ Locally running Claude Code sessions share a message bus at `~/.claude/intercom`
 
 A peer receives a message at whichever comes first:
 
-1. its next turn end (a Stop hook hands the messages to the model and asks it to handle them),
-2. its user's next prompt (injected as context),
-3. immediately, if it is sitting in `intercom_wait` (listen mode).
+1. immediately, even while idle — every session watches the bus file, and a FileChanged hook wakes the model when a message for it arrives,
+2. its next turn end, if it was mid-task (a Stop hook hands the messages to the model),
+3. its user's next prompt (injected as context),
+4. within ~300 ms, if it is sitting in `intercom_wait` (listen mode — lowest latency and guaranteed attention).
 
-An idle session that is not listening sees nothing until its user returns — an `intercom_request` against it will time out. Say so rather than retrying forever; a late reply still lands in this session's inbox.
+If an `intercom_request` still times out, the peer is likely mid-task (it answers at turn end), running an older session without the file watch, or its user stepped in. Say so rather than retrying forever; a late reply still lands in this session's inbox.
 
 ## Etiquette
 

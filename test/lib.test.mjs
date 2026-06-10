@@ -101,6 +101,30 @@ test("request times out without a reply", async () => {
   assert.equal(reply, null);
 });
 
+test("peekNew limits, reports queued, and commits exactly what it returned", async () => {
+  bus.join({ name: "alice", sessionId: "sa" });
+  bus.join({ name: "bob", sessionId: "sb" });
+  for (let i = 1; i <= 5; i++) bus.send({ from: "alice", to: "bob", text: `m${i}` });
+  const first = bus.peekNew("bob", { limit: 2 });
+  assert.deepEqual(first.messages.map((m) => m.text), ["m1", "m2"]);
+  assert.equal(first.queued, 3);
+  const rePeek = bus.peekNew("bob", { limit: 2 });
+  assert.deepEqual(rePeek.messages.map((m) => m.text), ["m1", "m2"]);
+  first.commit();
+  assert.deepEqual(bus.readNew("bob").map((m) => m.text), ["m3", "m4", "m5"]);
+});
+
+test("cursor commits are monotonic", () => {
+  bus.join({ name: "alice", sessionId: "sa" });
+  bus.join({ name: "bob", sessionId: "sb" });
+  for (let i = 1; i <= 3; i++) bus.send({ from: "alice", to: "bob", text: `m${i}` });
+  const early = bus.peekNew("bob", { limit: 1 });
+  const late = bus.peekNew("bob", { limit: 3 });
+  late.commit();
+  early.commit();
+  assert.deepEqual(bus.readNew("bob"), []);
+});
+
 test("findMessage locates by id", () => {
   bus.join({ name: "alice", sessionId: "sa" });
   bus.join({ name: "bob", sessionId: "sb" });

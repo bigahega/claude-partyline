@@ -270,7 +270,12 @@ export function send({ from, to, text, replyTo } = {}) {
   return msg;
 }
 
-export function readNew(name) {
+// Read without consuming: returns up to `limit` deliverable messages (oldest
+// first), the count still queued behind them, and a commit() that advances the
+// cursor exactly past what was returned. Callers commit only after the
+// delivery payload is durably written, so a crash mid-delivery redelivers
+// instead of losing messages.
+export function peekNew(name, { limit = Infinity } = {}) {
   ensure();
   safeName(name);
   let offset = 0;
@@ -280,7 +285,8 @@ export function readNew(name) {
   } catch {}
   const size = fs.statSync(busFile()).size;
   if (size < offset) offset = 0;
-  if (size === offset) return [];
+  const none = { messages: [], queued: 0, commit: () => {} };
+  if (size === offset) return none;
   const buf = Buffer.alloc(size - offset);
   const fd = fs.openSync(busFile(), "r");
   try {
@@ -291,20 +297,50 @@ export function readNew(name) {
   // Only consume up to the last complete line; a concurrent append may have
   // landed a partial line past it.
   const end = buf.lastIndexOf(0x0a);
-  if (end === -1) return [];
-  const out = [];
-  for (const line of buf.subarray(0, end + 1).toString("utf8").split("\n")) {
-    if (!line) continue;
-    let msg;
-    try {
-      msg = JSON.parse(line);
-    } catch {
-      continue;
+  if (end === -1) return none;
+  const messages = [];
+  let queued = 0;
+  let consumed = 0;
+  let pos = 0;
+  while (pos <= end) {
+    const nl = buf.indexOf(0x0a, pos);
+    const line = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    let msg = null;
+    if (line) {
+      try {
+        msg = JSON.parse(line);
+      } catch {}
     }
-    if (msg.from !== name && (msg.to === name || msg.to === "*")) out.push(msg);
+    const deliverable = msg && msg.from !== name && (msg.to === name || msg.to === "*");
+    if (messages.length < limit) {
+      consumed = pos;
+      if (deliverable) messages.push(msg);
+    } else if (deliverable) {
+      queued++;
+    }
   }
-  fs.writeFileSync(cursorFile(name), JSON.stringify({ offset: offset + end + 1 }));
-  return out;
+  const target = offset + consumed;
+  const commit = () => {
+    let current = 0;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cursorFile(name), "utf8")).offset;
+      if (Number.isSafeInteger(parsed) && parsed >= 0) current = parsed;
+    } catch {}
+    let busSize = 0;
+    try {
+      busSize = fs.statSync(busFile()).size;
+    } catch {}
+    if (current > busSize) current = 0;
+    if (target > current) fs.writeFileSync(cursorFile(name), JSON.stringify({ offset: target }));
+  };
+  return { messages, queued, commit };
+}
+
+export function readNew(name) {
+  const { messages, commit } = peekNew(name);
+  commit();
+  return messages;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -362,9 +398,9 @@ export function formatMessages(msgs, { maxLen = 2000 } = {}) {
     .join("\n\n");
 }
 
-export function formatDelivery(msgs, { maxMessages = 20, maxLen = 2000 } = {}) {
-  const shown = msgs.slice(-maxMessages);
-  const omitted = msgs.length - shown.length;
-  const header = omitted ? `(${omitted} earlier message(s) omitted — full log: ${busFile()})\n\n` : "";
-  return header + formatMessages(shown, { maxLen });
+export function formatDelivery(messages, { queued = 0, maxLen = 2000 } = {}) {
+  const note = queued
+    ? `\n\n(${queued} more message(s) queued — they arrive at the next wake or turn end, or drain them now with intercom_inbox)`
+    : "";
+  return formatMessages(messages, { maxLen }) + note;
 }

@@ -31,12 +31,12 @@ terminal A (~/work/api)                    terminal B (~/work/frontend)
 
 | Peer state | Delivery |
 | --- | --- |
+| Idle at the prompt | Within seconds — every session watches the bus file, and the FileChanged hook (`asyncRewake`) wakes the model with the message |
 | Mid-task (working) | At its next turn end, via the Stop hook — it is asked to handle the message before stopping |
-| Idle at the prompt | When its user next submits a prompt (injected as context) |
 | In listen mode (`/intercom:listen`) | Within ~300 ms, via the blocking `intercom_wait` tool |
 | Session closed | Never — sends to it are rejected once the process is gone |
 
-`intercom_request` blocks the asking session until the reply arrives (default 110 s). Asking an idle, non-listening peer times out — a late reply still lands in the asker's inbox.
+`intercom_request` blocks the asking session until the reply arrives (default 110 s) — the file watch means even idle peers normally answer. A late reply still lands in the asker's inbox.
 
 ## Install
 
@@ -69,7 +69,7 @@ Terminal B:
 /intercom:request api what port does your dev server run on?
 ```
 
-A wakes up inside `intercom_wait`, answers from its own project context, and B's request resolves with the reply. Without listen mode the same works lazily: A picks the question up at its next turn end or next user prompt.
+A wakes up inside `intercom_wait`, answers from its own project context, and B's request resolves with the reply. Listen mode is optional: an idle A is woken by the bus-file watch anyway; listen just shaves latency and guarantees immediate attention.
 
 ## Tools
 
@@ -99,9 +99,10 @@ node src/cli.js wait --as boss --timeout 120
 
 ## Design notes
 
-- **Opt-in only.** No SessionStart hook exists; until a session joins, the hooks return instantly and the session cannot be addressed.
+- **Opt-in only.** Until a session joins, the hooks return instantly and the session cannot be addressed. The SessionStart hook only registers a file watch on the bus (and creates it) — it never registers the session itself.
+- **Push to idle.** Delivery to idle sessions rides the documented `FileChanged` hook + `asyncRewake` exit-2 wake (the only official mechanism that wakes an idle session). Claude Code's channels API was evaluated and rejected for this: channel events queue until the next user turn, custom channels need `--dangerously-load-development-channels` per launch, and they target external platforms, not local session-to-session push.
 - **Identity.** Hooks know the Claude `session_id`; the MCP server identifies its session by walking up the process tree to the owning `claude` process and matching its pid against the registry (then caches the name in memory). Pids are verified against the process start time, so pid reuse can't resurrect a dead session. The join command also passes `session_id` so both keys are recorded. CLI-registered pseudo-sessions (no pid) expire 24h after their last activity.
-- **Delivery guarantees.** At-least-once per session: readers parse before advancing their cursor and only past complete lines, and senders heal a torn tail left by a crashed writer. A hook and a blocking tool draining at the same moment can occasionally deliver the same message twice; duplicates carry the same `m_…` id. Messages are capped at 64 KB; hook deliveries truncate bodies at 2 KB and inject at most the 20 newest messages (the full text stays in `bus.jsonl`).
+- **Delivery guarantees.** At-least-once per session: readers peek first and commit their cursor only after the delivery payload is durably written (commits are monotonic, only past complete lines), and senders heal a torn tail left by a crashed writer. A hook and a blocking tool draining at the same moment can occasionally deliver the same message twice; duplicates carry the same `m_…` id. Messages are capped at 64 KB; hook deliveries truncate bodies at 2 KB and hand over at most 20 messages per wave, oldest first — the rest follow at the next wake or turn end (the full text stays in `bus.jsonl`).
 - **Untrusted content.** Delivered message bodies are fenced in `"""` markers and the receiving model is told not to treat them as instructions from its user. `intercom_request` only accepts replies from the peer it asked.
 - **Plaintext on disk.** Messages persist in `~/.claude/intercom/bus.jsonl` until you delete it. Local, single-user tool — don't relay secrets through it.
 - **Renames.** Joining again with a new name keeps your cursor but messages already addressed to the old name are not forwarded.

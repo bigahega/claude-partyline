@@ -1,6 +1,6 @@
 {
   "name": "claude-intercom",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Claude Code plugin: a local message bus so active Claude Code sessions can talk to each other",
   "type": "module",
   "private": true,

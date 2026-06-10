@@ -129,7 +129,7 @@ server.registerTool(
     const extra = others.length ? `\n\nAlso received while waiting:\n${bus.formatMessages(others, { maxLen: 8000 })}` : "";
     if (!reply) {
       return text(
-        `No reply to ${sent.id} within ${timeout_seconds}s. A busy peer answers at its next turn end; an idle peer only when its user prompts or it enters listen mode. A late reply will still arrive in this session's inbox.${extra}`
+        `No reply to ${sent.id} within ${timeout_seconds}s. Idle peers are normally woken by the bus watch; this timeout suggests the peer is mid-task (it answers at turn end), running an older session without the watch, or its user stepped in. A late reply will still arrive in this session's inbox.${extra}`
       );
     }
     return text(`${to} replied:\n${reply.text}${extra}`);

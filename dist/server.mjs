@@ -29447,7 +29447,7 @@ function send({ from, to, text, replyTo } = {}) {
   fs.appendFileSync(busFile(), payload);
   return msg;
 }
-function readNew(name) {
+function peekNew(name, { limit = Infinity } = {}) {
   ensure();
   safeName(name);
   let offset = 0;
@@ -29459,8 +29459,9 @@ function readNew(name) {
   const size = fs.statSync(busFile()).size;
   if (size < offset)
     offset = 0;
+  const none = { messages: [], queued: 0, commit: () => {} };
   if (size === offset)
-    return [];
+    return none;
   const buf = Buffer.alloc(size - offset);
   const fd = fs.openSync(busFile(), "r");
   try {
@@ -29470,23 +29471,53 @@ function readNew(name) {
   }
   const end = buf.lastIndexOf(10);
   if (end === -1)
-    return [];
-  const out = [];
-  for (const line of buf.subarray(0, end + 1).toString("utf8").split(`
-`)) {
-    if (!line)
-      continue;
-    let msg;
-    try {
-      msg = JSON.parse(line);
-    } catch {
-      continue;
+    return none;
+  const messages = [];
+  let queued = 0;
+  let consumed = 0;
+  let pos = 0;
+  while (pos <= end) {
+    const nl = buf.indexOf(10, pos);
+    const line = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    let msg = null;
+    if (line) {
+      try {
+        msg = JSON.parse(line);
+      } catch {}
     }
-    if (msg.from !== name && (msg.to === name || msg.to === "*"))
-      out.push(msg);
+    const deliverable = msg && msg.from !== name && (msg.to === name || msg.to === "*");
+    if (messages.length < limit) {
+      consumed = pos;
+      if (deliverable)
+        messages.push(msg);
+    } else if (deliverable) {
+      queued++;
+    }
   }
-  fs.writeFileSync(cursorFile(name), JSON.stringify({ offset: offset + end + 1 }));
-  return out;
+  const target = offset + consumed;
+  const commit = () => {
+    let current = 0;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cursorFile(name), "utf8")).offset;
+      if (Number.isSafeInteger(parsed) && parsed >= 0)
+        current = parsed;
+    } catch {}
+    let busSize = 0;
+    try {
+      busSize = fs.statSync(busFile()).size;
+    } catch {}
+    if (current > busSize)
+      current = 0;
+    if (target > current)
+      fs.writeFileSync(cursorFile(name), JSON.stringify({ offset: target }));
+  };
+  return { messages, queued, commit };
+}
+function readNew(name) {
+  const { messages, commit } = peekNew(name);
+  commit();
+  return messages;
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(name, { timeoutMs = 55000, predicate, pollMs = 300 } = {}) {
@@ -29639,7 +29670,7 @@ server.registerTool("intercom_request", {
 Also received while waiting:
 ${formatMessages(others, { maxLen: 8000 })}` : "";
   if (!reply) {
-    return text(`No reply to ${sent.id} within ${timeout_seconds}s. A busy peer answers at its next turn end; an idle peer only when its user prompts or it enters listen mode. A late reply will still arrive in this session's inbox.${extra}`);
+    return text(`No reply to ${sent.id} within ${timeout_seconds}s. Idle peers are normally woken by the bus watch; this timeout suggests the peer is mid-task (it answers at turn end), running an older session without the watch, or its user stepped in. A late reply will still arrive in this session's inbox.${extra}`);
   }
   return text(`${to} replied:
 ${reply.text}${extra}`);
