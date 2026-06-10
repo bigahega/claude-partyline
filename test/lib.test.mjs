@@ -157,6 +157,16 @@ test("stale identities are not alive", () => {
   assert.equal(bus.isAlive(staleCli), false);
 });
 
+test("a corrupt cursor resets instead of crashing", () => {
+  bus.join({ name: "alice", sessionId: "sa" });
+  bus.join({ name: "bob", sessionId: "sb" });
+  bus.send({ from: "alice", to: "bob", text: "still here" });
+  fs.writeFileSync(path.join(bus.root(), "cursors", "bob.json"), '{"offset":"x"}');
+  const got = bus.readNew("bob");
+  assert.equal(got.length, 1);
+  assert.equal(got[0].text, "still here");
+});
+
 test("a crashed join artifact is taken over", () => {
   bus.join({ name: "alice", sessionId: "sa" });
   fs.writeFileSync(path.join(bus.root(), "sessions", "zombie.json"), "{}\n");

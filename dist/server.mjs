@@ -29452,7 +29452,9 @@ function readNew(name) {
   safeName(name);
   let offset = 0;
   try {
-    offset = JSON.parse(fs.readFileSync(cursorFile(name), "utf8")).offset || 0;
+    const parsed = JSON.parse(fs.readFileSync(cursorFile(name), "utf8")).offset;
+    if (Number.isSafeInteger(parsed) && parsed >= 0)
+      offset = parsed;
   } catch {}
   const size = fs.statSync(busFile()).size;
   if (size < offset)
