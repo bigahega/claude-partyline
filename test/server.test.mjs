@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
-function rawSend(dir, target, payload) {
+function rawSend(dir, target, payload, line = "main") {
   return new Promise((resolve, reject) => {
-    const sock = net.createConnection(path.join(dir, `${target}.sock`));
+    const sock = net.createConnection(path.join(dir, line, `${target}.sock`));
     let buf = "";
     sock.on("connect", () => sock.write(payload));
     sock.on("data", (d) => {
@@ -192,7 +192,7 @@ test("broadcast reaches all peers", async () => {
 test("offline peers fail fast", async () => {
   const res = await alice.call("partyline_send", { to: "ghost", message: "anyone?" });
   assert.equal(res.isError, true);
-  assert.match(res.content[0].text, /not on the partyline/);
+  assert.match(res.content[0].text, /not on this line/);
 });
 
 test("invalid and oversized input is rejected", async () => {
@@ -224,7 +224,7 @@ test("inbox lists unhandled messages once", async () => {
 });
 
 test("a stale socket file is taken over", async () => {
-  fs.writeFileSync(path.join(dir, "dave.sock"), "");
+  fs.writeFileSync(path.join(dir, "main", "dave.sock"), "");
   const fresh = new Client(dir);
   await fresh.init();
   const joined = await fresh.call("partyline_join", { name: "dave" });
@@ -273,5 +273,75 @@ test("leave makes a session unreachable", async () => {
   await carol.call("partyline_leave");
   const res = await alice.call("partyline_send", { to: "alice-2", message: "still there?" });
   assert.equal(res.isError, true);
-  assert.match(res.content[0].text, /not on the partyline/);
+  assert.match(res.content[0].text, /not on this line/);
+});
+
+test("lines are isolated rooms", async () => {
+  const c1 = new Client(dir);
+  const c2 = new Client(dir);
+  await c1.init();
+  await c2.init();
+  const j1 = await c1.call("partyline_join", { name: "alice", line: "room2" });
+  assert.match(j1.content[0].text, /as "alice" on line "room2"/);
+  await c2.call("partyline_join", { name: "dj", line: "room2" });
+  const peers = await c2.call("partyline_peers");
+  assert.match(peers.content[0].text, /alice/);
+  assert.doesNotMatch(peers.content[0].text, /bob/);
+  const cross = await c1.call("partyline_send", { to: "bob", message: "hi" });
+  assert.equal(cross.isError, true);
+  bob.notifications.length = 0;
+  await c1.call("partyline_send", { to: "dj", message: "room2 only" });
+  assert.equal((await c2.nextNotification()).content, "room2 only");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(bob.notifications.length, 0);
+  c1.kill();
+  c2.kill();
+});
+
+test("stale connections cannot impersonate the new line", async () => {
+  const c = new Client(dir);
+  await c.init();
+  await c.call("partyline_join", { name: "zed", line: "room3" });
+  const held = net.createConnection(path.join(dir, "room3", "zed.sock"));
+  await new Promise((r) => held.on("connect", r));
+  await c.call("partyline_join", { name: "zed", line: "main" });
+  const ack = await new Promise((resolve) => {
+    let buf = "";
+    held.on("data", (d) => {
+      buf += d;
+      if (buf.includes("\n")) resolve(buf.trim());
+    });
+    held.write(JSON.stringify({ from: "ghost", text: "old line frame" }) + "\n");
+  });
+  assert.match(ack, /moved to another line/);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(c.notifications.length, 0);
+  held.destroy();
+  c.kill();
+});
+
+test("replies cannot cross lines after switching", async () => {
+  const z = new Client(dir);
+  const y = new Client(dir);
+  await z.init();
+  await y.init();
+  await z.call("partyline_join", { name: "zed2", line: "room4" });
+  await y.call("partyline_join", { name: "yan", line: "room4" });
+  await y.call("partyline_send", { to: "zed2", message: "room4 secret" });
+  const event = await z.nextNotification();
+  await z.call("partyline_join", { name: "zed3", line: "main" });
+  const res = await z.call("partyline_reply", { message_id: event.meta.id, message: "leak?" });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /received on line "room4"/);
+  z.kill();
+  y.kill();
+});
+
+test("invalid line names are rejected", async () => {
+  const c = new Client(dir);
+  await c.init();
+  const res = await c.call("partyline_join", { name: "x", line: "../evil" });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /invalid line name/);
+  c.kill();
 });

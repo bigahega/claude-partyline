@@ -49,6 +49,8 @@ Launch sessions with `claudei`. (Channels are a research preview — the flag is
 
 Claude gets the same verbs as tools (`partyline_send`, `partyline_request`, …) and uses them on its own when you say things like *"ask the api session"*. Humans can heckle from a fourth terminal: `node src/cli.js send api "ship it" --as boss`.
 
+**Need a private call?** Join a different line: `/partyline:join api deploy` puts you in room `deploy` — separate roster, separate broadcasts, separate namespace. The default line is `main`. Multiple party lines, because of course.
+
 ## Fine print
 
 Sends to absent peers fail fast — it's a phone call, not a mailbox. Everything lives in memory; the only thing on disk is the sockets. 64 KB per message. One machine, one user, by design.

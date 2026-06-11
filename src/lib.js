@@ -5,16 +5,15 @@ import os from "node:os";
 import path from "node:path";
 
 export const MAX_TEXT_BYTES = 64 * 1024;
+export const DEFAULT_LINE = "main";
 
-export function socksDir() {
+export function rootDir() {
   return process.env.PARTYLINE_DIR || path.join(os.homedir(), ".claude", "partyline");
 }
 
-export function ensureDir() {
-  fs.mkdirSync(socksDir(), { recursive: true, mode: 0o700 });
-}
-
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const LINE_RE = /^[a-z0-9][a-z0-9_-]{0,15}$/;
+const ID_RE = /^m_[0-9a-f]{1,32}$/;
 
 export function safeName(name) {
   if (typeof name !== "string" || !NAME_RE.test(name)) {
@@ -23,7 +22,20 @@ export function safeName(name) {
   return name;
 }
 
-export const sockPath = (name) => path.join(socksDir(), `${safeName(name)}.sock`);
+export function safeLine(line) {
+  if (typeof line !== "string" || !LINE_RE.test(line)) {
+    throw new Error(`invalid line name "${line}" — use 1-16 chars: a-z 0-9 - _ (starting alphanumeric)`);
+  }
+  return line;
+}
+
+const lineDir = (line) => path.join(rootDir(), safeLine(line));
+
+export const sockPath = (line, name) => path.join(lineDir(line), `${safeName(name)}.sock`);
+
+export function ensureDir(line) {
+  fs.mkdirSync(lineDir(line), { recursive: true, mode: 0o700 });
+}
 
 export function deriveName(cwd) {
   return (
@@ -35,8 +47,6 @@ export function deriveName(cwd) {
       .replace(/^[-_]+|[-_]+$/g, "") || "session"
   );
 }
-
-const ID_RE = /^m_[0-9a-f]{1,32}$/;
 
 export function outgoing({ from, to, text, replyTo }) {
   safeName(from);
@@ -72,11 +82,11 @@ export function validateIncoming(req, myName) {
   };
 }
 
-function lineClient(name, payload, { timeoutMs = 3000 } = {}) {
+function lineClient(line, name, payload, { timeoutMs = 3000 } = {}) {
   return new Promise((resolve, reject) => {
     let sock;
     try {
-      sock = net.createConnection(sockPath(name));
+      sock = net.createConnection(sockPath(line, name));
     } catch (err) {
       return reject(err);
     }
@@ -107,11 +117,11 @@ function lineClient(name, payload, { timeoutMs = 3000 } = {}) {
       clearTimeout(timer);
       if (err.code === "ECONNREFUSED") {
         try {
-          fs.unlinkSync(sockPath(name));
+          fs.unlinkSync(sockPath(line, name));
         } catch {}
       }
       if (err.code === "ECONNREFUSED" || err.code === "ENOENT") {
-        reject(new Error(`"${name}" is not on the partyline (no live session)`));
+        reject(new Error(`"${name}" is not on this line (no live session)`));
       } else {
         reject(err);
       }
@@ -119,46 +129,46 @@ function lineClient(name, payload, { timeoutMs = 3000 } = {}) {
   });
 }
 
-export async function sendTo(name, msg, opts) {
-  const ack = await lineClient(name, msg, opts);
+export async function sendTo(line, name, msg, opts) {
+  const ack = await lineClient(line, name, msg, opts);
   if (!ack.ok) throw new Error(ack.error || `"${name}" rejected the message`);
   return ack;
 }
 
-export async function probe(name) {
+export async function probe(line, name) {
   try {
-    const ack = await lineClient(name, { kind: "ping" }, { timeoutMs: 800 });
+    const ack = await lineClient(line, name, { kind: "ping" }, { timeoutMs: 800 });
     return ack.ok ? ack : null;
   } catch {
     return null;
   }
 }
 
-export async function peers() {
-  ensureDir();
+export async function peers(line) {
+  ensureDir(line);
   const names = fs
-    .readdirSync(socksDir())
+    .readdirSync(lineDir(line))
     .filter((f) => f.endsWith(".sock"))
     .map((f) => f.slice(0, -5))
     .filter((n) => NAME_RE.test(n));
   const out = [];
   for (const name of names) {
-    const info = await probe(name);
+    const info = await probe(line, name);
     if (info) out.push({ name, cwd: info.cwd || "?" });
   }
   return out;
 }
 
-export async function claimSocket(wanted, connectionHandler) {
-  ensureDir();
+export async function claimSocket(line, wanted, makeHandler) {
+  ensureDir(line);
   const base = safeName(wanted);
   let name = base;
   for (let i = 2; i <= 50; i++) {
-    const srv = net.createServer(connectionHandler);
+    const srv = net.createServer(makeHandler(name));
     try {
       await new Promise((resolve, reject) => {
         srv.once("error", reject);
-        srv.listen(sockPath(name), resolve);
+        srv.listen(sockPath(line, name), resolve);
       });
       return { name, server: srv };
     } catch (err) {
@@ -166,18 +176,18 @@ export async function claimSocket(wanted, connectionHandler) {
       if (err.code !== "EADDRINUSE") throw err;
       const suffix = `-${i}`;
       const suffixed = `${base.slice(0, 32 - suffix.length)}${suffix}`;
-      if (await probe(name)) {
+      if (await probe(line, name)) {
         name = suffixed;
       } else {
         try {
-          fs.unlinkSync(sockPath(name));
+          fs.unlinkSync(sockPath(line, name));
         } catch {
           name = suffixed;
         }
       }
     }
   }
-  throw new Error(`could not claim an partyline name for "${base}"`);
+  throw new Error(`could not claim a name for "${base}" on line "${line}"`);
 }
 
 export function formatMessages(msgs, { maxLen = 8000 } = {}) {

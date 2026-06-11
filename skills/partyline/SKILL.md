@@ -17,8 +17,8 @@ alias claudei='claude --dangerously-load-development-channels server:partyline'
 
 ## Tools
 
-- `partyline_join {name?}` — opt in; names are unique, stale claims are taken over
-- `partyline_peers` — who is reachable right now
+- `partyline_join {name?, line?}` — opt in; names are unique per line, stale claims are taken over. Lines are isolated rooms (default `main`): peers, sends, and broadcasts only reach your own line. Rejoin with a different line to switch.
+- `partyline_peers` — who is reachable on your line right now
 - `partyline_send {to, message, reply_to?}` — fire-and-forget; `to: "*"` broadcasts; wakes the peer instantly
 - `partyline_request {to, message, timeout_seconds?}` — send and block for the reply; use for questions
 - `partyline_reply {message_id, message}` — answer a received message (resolves the sender's blocked request)

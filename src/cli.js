@@ -12,18 +12,19 @@ function flag(name, def) {
 }
 
 const asName = flag("--as", "terminal");
+const line = flag("--line", bus.DEFAULT_LINE);
 
 switch (cmd) {
   case "peers": {
-    for (const p of await bus.peers()) console.log(`${p.name}\t${p.cwd}`);
+    for (const p of await bus.peers(line)) console.log(`${p.name}\t${p.cwd}`);
     break;
   }
   case "send": {
     const [to, ...words] = rest;
-    const ack = await bus.sendTo(to, bus.outgoing({ from: asName, to, text: words.join(" ") }));
-    console.log(`delivered ${ack.id} to ${to}`);
+    const ack = await bus.sendTo(line, to, bus.outgoing({ from: asName, to, text: words.join(" ") }));
+    console.log(`delivered ${ack.id} to ${to} on line ${line}`);
     break;
   }
   default:
-    console.log("usage: claude-partyline <peers | send <to> <text...>> [--as name]");
+    console.log("usage: claude-partyline <peers | send <to> <text...>> [--as name] [--line line]");
 }
