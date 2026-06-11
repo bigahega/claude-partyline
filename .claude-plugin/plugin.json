@@ -1,6 +1,12 @@
 {
   "name": "partyline",
   "description": "Lets active local Claude Code sessions talk to each other over the channels API: opt-in join, named lines (rooms), instant idle wake, direct messages, broadcasts, and blocking ask-and-wait requests.",
-  "version": "0.4.0",
-  "author": { "name": "Berkin Guler", "email": "berkin@pixery.ai" }
+  "version": "0.4.1",
+  "author": { "name": "Berkin Guler", "email": "berkin@pixery.ai" },
+  "mcpServers": {
+    "partyline": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/server.mjs"]
+    }
+  }
 }

@@ -29416,7 +29416,7 @@ var INSTRUCTIONS = [
   "When a message expects an answer, reply with the partyline_reply tool using the id from the event — that resolves the sender's blocked partyline_request. Join first with partyline_join; partyline_peers shows who is on your line."
 ].join(`
 `);
-var server = new McpServer({ name: "partyline", version: "0.4.0" }, {
+var server = new McpServer({ name: "partyline", version: "0.4.1" }, {
   capabilities: { experimental: { "claude/channel": {} }, tools: {} },
   instructions: INSTRUCTIONS
 });

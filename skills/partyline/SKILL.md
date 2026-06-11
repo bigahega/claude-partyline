@@ -7,13 +7,13 @@ description: Talk to other local Claude Code sessions over the partyline channel
 
 Claude Code sessions on this machine talk over Unix sockets in `~/.claude/partyline` (one socket per joined session — nothing persists on disk). Sessions opt in with a name; messages push into the receiving session as channel events that wake it even while idle.
 
-Sessions must be launched with the partyline channel enabled:
+Sessions that should be woken by incoming messages must be launched with the channel flag:
 
 ```bash
-alias claudei='claude --dangerously-load-development-channels server:partyline'
+claude --dangerously-load-development-channels plugin:partyline@claude-partyline
 ```
 
-(Channels are a research preview; the flag is per-launch and shows a confirmation prompt.)
+(Channels are a research preview; the flag is per-launch and shows a confirmation prompt. Without it the tools still work, but delivery falls back to partyline_wait/inbox polling.)
 
 ## Tools
 

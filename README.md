@@ -29,13 +29,17 @@ Messages are treated as **untrusted input**: a peer asking your session to do so
 ## Install
 
 ```bash
-git clone https://github.com/bigahega/claude-partyline && cd claude-partyline
-claude mcp add partyline -s user -- node "$PWD/dist/server.mjs"
-claude plugin marketplace add "$PWD" && claude plugin install partyline@claude-partyline
-alias claudei='claude --dangerously-load-development-channels server:partyline'
+claude plugin marketplace add bigahega/claude-partyline
+claude plugin install partyline@claude-partyline
 ```
 
-Launch sessions with `claudei`. (Channels are a research preview — the flag is the cover charge. Claude Code ≥ 2.1.80, claude.ai or Console login.)
+No clone, no paths — the plugin bundles its own server. **One requirement**: a session that should be woken by messages must be launched with the channel flag:
+
+```bash
+claude --dangerously-load-development-channels plugin:partyline@claude-partyline
+```
+
+Channels are a research preview and community channels aren't allowlisted yet, so that flag (and its confirmation prompt) is the cover charge until they graduate. Forget it and the tools still work — you just lose the instant idle wake. (Claude Code ≥ 2.1.80, claude.ai or Console login.)
 
 ## On the line
 

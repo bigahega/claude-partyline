@@ -11,7 +11,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 const server = new McpServer(
-  { name: "partyline", version: "0.4.0" },
+  { name: "partyline", version: "0.4.1" },
   {
     capabilities: { experimental: { "claude/channel": {} }, tools: {} },
     instructions: INSTRUCTIONS,
