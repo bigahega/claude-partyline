@@ -1,10 +1,10 @@
 {
-  "name": "claude-intercom",
+  "name": "claude-partyline",
   "version": "0.3.0",
   "description": "Claude Code plugin: a local message bus so active Claude Code sessions can talk to each other",
   "type": "module",
   "private": true,
-  "bin": { "claude-intercom": "src/cli.js" },
+  "bin": { "claude-partyline": "src/cli.js" },
   "scripts": {
     "build": "bun build src/server.js --target=node --outfile=dist/server.mjs",
     "test": "npm run build && node --test 'test/*.test.mjs'"

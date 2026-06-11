@@ -25,5 +25,5 @@ switch (cmd) {
     break;
   }
   default:
-    console.log("usage: claude-intercom <peers | send <to> <text...>> [--as name]");
+    console.log("usage: claude-partyline <peers | send <to> <text...>> [--as name]");
 }

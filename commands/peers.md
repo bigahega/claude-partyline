@@ -1,5 +1,5 @@
 ---
-description: List Claude Code sessions currently on the intercom
+description: List Claude Code sessions currently on the partyline
 ---
 
-Call intercom_peers and show the result as a short list: name, online/offline, working directory.
+Call partyline_peers and show the result as a short list: name, online/offline, working directory.

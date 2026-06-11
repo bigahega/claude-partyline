@@ -1,5 +1,5 @@
 ---
-description: Leave the intercom bus
+description: Leave the partyline bus
 ---
 
-Call intercom_leave and confirm to the user in one line.
+Call partyline_leave and confirm to the user in one line.

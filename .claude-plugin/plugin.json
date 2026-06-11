@@ -1,5 +1,5 @@
 {
-  "name": "intercom",
+  "name": "partyline",
   "description": "Lets active local Claude Code sessions talk to each other over the channels API: opt-in join, instant idle wake, direct messages, broadcasts, and blocking ask-and-wait requests.",
   "version": "0.3.0",
   "author": { "name": "Berkin Guler", "email": "berkin@pixery.ai" }

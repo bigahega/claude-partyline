@@ -7,7 +7,7 @@ import path from "node:path";
 export const MAX_TEXT_BYTES = 64 * 1024;
 
 export function socksDir() {
-  return process.env.INTERCOM_DIR || path.join(os.homedir(), ".claude", "intercom");
+  return process.env.PARTYLINE_DIR || path.join(os.homedir(), ".claude", "partyline");
 }
 
 export function ensureDir() {
@@ -111,7 +111,7 @@ function lineClient(name, payload, { timeoutMs = 3000 } = {}) {
         } catch {}
       }
       if (err.code === "ECONNREFUSED" || err.code === "ENOENT") {
-        reject(new Error(`"${name}" is not on the intercom (no live session)`));
+        reject(new Error(`"${name}" is not on the partyline (no live session)`));
       } else {
         reject(err);
       }
@@ -177,14 +177,14 @@ export async function claimSocket(wanted, connectionHandler) {
       }
     }
   }
-  throw new Error(`could not claim an intercom name for "${base}"`);
+  throw new Error(`could not claim an partyline name for "${base}"`);
 }
 
 export function formatMessages(msgs, { maxLen = 8000 } = {}) {
   return msgs
     .map((m) => {
       const body = m.text.length > maxLen ? `${m.text.slice(0, maxLen)}\n… [truncated]` : m.text;
-      return `[intercom] from ${m.from} at ${m.ts}${m.reply_to ? ` (reply to ${m.reply_to})` : ""} — id ${m.id}:\n"""\n${body}\n"""`;
+      return `[partyline] from ${m.from} at ${m.ts}${m.reply_to ? ` (reply to ${m.reply_to})` : ""} — id ${m.id}:\n"""\n${body}\n"""`;
     })
     .join("\n\n");
 }

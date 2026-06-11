@@ -1,9 +1,9 @@
 {
-  "name": "claude-intercom",
+  "name": "claude-partyline",
   "owner": { "name": "Berkin Guler", "email": "berkin@pixery.ai" },
   "plugins": [
     {
-      "name": "intercom",
+      "name": "partyline",
       "source": "./",
       "description": "Local message bus between active Claude Code sessions"
     }

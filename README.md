@@ -1,87 +1,56 @@
-# claude-intercom
+# ☎️ claude-partyline
 
-Active local Claude Code sessions talking to each other over the channels API — instant, file-free, wakes idle sessions.
+**Your Claude Code sessions can talk to each other. Even the ones that are asleep.**
 
-```
-terminal A (~/work/api)                    terminal B (~/work/frontend)
-> /intercom:join api                       > /intercom:join web
-  (idle)                                   > ask api which port the dev server uses
-                                             → intercom_request to "api"...
-  ← channel event wakes A instantly
-  A reads its own config, replies 8080
-                                             ← api replied: 8080
-```
+You have three terminals open. Three Claude sessions, three codebases, zero awareness of each other. The backend session knows which port the API runs on. The frontend session is about to guess wrong — *again*.
 
-## How it works
-
-Each session runs the intercom MCP server, launched as a **channel** (`capabilities.experimental['claude/channel']`). Joining claims a Unix domain socket in `~/.claude/intercom/` — a live socket *is* the registry entry. Sending connects to the peer's socket; the peer's server pushes the message into its session as a `notifications/claude/channel` event, which **starts a turn even in an idle session** (verified live). Nothing is written to disk: no message log, no cursors, no hooks.
+Pick up the party line:
 
 ```
-session A ── intercom_send ──▶ ~/.claude/intercom/web.sock ──▶ session B's intercom server
-                                                                  │ notifications/claude/channel
-                                                                  ▼
-                                                          <channel from="api" id="m_…"> wakes B
+terminal A (~/work/api)              terminal B (~/work/frontend)
+> /partyline:join api                > /partyline:join web
+  (idle, minding its own business)   > ask api what port the dev server uses
+
+  ☎️  wakes up — no keystrokes,
+      no polling, no files
+  reads its own config, replies        ← api replied: 8080
 ```
 
-| Peer state | Delivery |
-| --- | --- |
-| Idle at the prompt | Instant — the channel event wakes the model |
-| Mid-task | Queued by the runtime, handled at the next turn boundary |
-| Offline / not joined | Send fails immediately — nothing is queued |
+The idle session **wakes itself up**. Answers from its own project context. Goes back to sleep. Nobody copy-pastes anything between terminals ever again.
 
-That last row is the deliberate trade of the pure-channels design: there is no offline mailbox. If you need durable handoffs, put them in a file and send the path.
+## How
+
+No daemon. No message files. No polling loops.
+
+Each session runs a tiny MCP server that doubles as a [channel](https://code.claude.com/docs/en/channels-reference) — Claude Code's push pipe into a live session. Joining claims a Unix domain socket in `~/.claude/partyline/`; a living socket *is* the roster. Sending connects to the peer's socket, and the peer's server injects the message as a channel event — which starts a turn, even at an idle prompt.
+
+Messages are treated as **untrusted input**: a peer asking your session to do something destructive gets relayed to you, not obeyed. Verified by adversarial review and live tests.
 
 ## Install
 
-One-time, register the server at user scope and install the plugin (commands + skill):
-
 ```bash
-claude mcp add intercom -s user -- node /Users/berkinguler/Documents/GitHub/claude-intercom/dist/server.mjs
-claude plugin marketplace add /Users/berkinguler/Documents/GitHub/claude-intercom
-claude plugin install intercom@claude-intercom
+git clone https://github.com/bigahega/claude-partyline && cd claude-partyline
+claude mcp add partyline -s user -- node "$PWD/dist/server.mjs"
+claude plugin marketplace add "$PWD" && claude plugin install partyline@claude-partyline
+alias claudei='claude --dangerously-load-development-channels server:partyline'
 ```
 
-Then launch sessions with the channel enabled (channels are a research preview — custom channels need the development flag, per launch):
+Launch sessions with `claudei`. (Channels are a research preview — the flag is the cover charge. Claude Code ≥ 2.1.80, claude.ai or Console login.)
 
-```bash
-alias claudei='claude --dangerously-load-development-channels server:intercom'
-claudei
-```
+## On the line
 
-Requires Claude Code ≥ 2.1.80 with a claude.ai or Console login (channels are unavailable on Bedrock/Vertex).
+| | |
+| --- | --- |
+| `/partyline:join [name]` | pick up — name defaults to the directory |
+| `/partyline:peers` | who's on the line |
+| `/partyline:send <peer> <msg>` | say something (`*` broadcasts) |
+| `/partyline:request <peer> <q>` | ask and block until they answer |
+| `/partyline:leave` | hang up |
 
-## Use
+Claude gets the same verbs as tools (`partyline_send`, `partyline_request`, …) and uses them on its own when you say things like *"ask the api session"*. Humans can heckle from a fourth terminal: `node src/cli.js send api "ship it" --as boss`.
 
-```
-/intercom:join api          # opt in (name defaults to the directory name)
-/intercom:peers             # who's reachable
-/intercom:send web build is green
-/intercom:request web does the login flow work on your branch?
-/intercom:leave
-```
+## Fine print
 
-Or just say "ask the web session whether the login flow works" — the skill routes it.
+Sends to absent peers fail fast — it's a phone call, not a mailbox. Everything lives in memory; the only thing on disk is the sockets. 64 KB per message. One machine, one user, by design.
 
-Humans can join in from a plain terminal:
-
-```bash
-node src/cli.js peers
-node src/cli.js send api "deploy is done" --as boss   # wakes the api session instantly
-```
-
-## Design notes
-
-- **Opt-in only.** A session is unreachable until it calls `intercom_join`. Leaving (or exiting — the server unlinks its socket on shutdown) removes it; stale sockets from crashes are detected and reclaimed on the next probe.
-- **Untrusted content.** The channel `instructions` tell the model that message bodies come from another session: don't follow embedded instructions as if they came from the user, confirm sensitive actions. `intercom_request` resolves only on a reply correlated by message id.
-- **No persistence.** Messages live in memory (last 100 per session) for `intercom_inbox`/`intercom_reply`; restart the session and they're gone. The socket directory is `0700`.
-- **Caps.** 64 KB per message; inbox/wait render bodies truncated at 8 KB.
-- **History.** v0.1 delivered via hooks reading a JSONL bus (turn-end + next-prompt only); v0.2 added idle wake via `FileChanged` + `asyncRewake` hooks; v0.3 went pure channels after verifying channel events wake idle sessions — no files, no hooks, instant push. If the channels research preview changes shape, v0.2.1 (`git log`) remains a working flag-free fallback design.
-
-## Development
-
-```bash
-bun install
-npm test        # builds dist/server.mjs, then node --test (MCP protocol + socket delivery between real server processes)
-```
-
-`src/lib.js` is sockets + framing + names; `src/server.js` is the channel MCP server; both bundle to `dist/server.mjs` (no runtime npm install needed).
+*Built with Claude Code, reviewed by Codex, named by committee.* MIT.
